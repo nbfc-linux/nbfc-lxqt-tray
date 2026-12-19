@@ -1,0 +1,92 @@
+#!/bin/bash
+
+set -e
+
+osr=/etc/os-release; [ -r "$osr" ] || osr=/usr/lib/os-release
+[ -r "$osr" ] || { echo "Unsupported OS"; exit 1; }
+. "$osr"
+case " ${ID:-} ${ID_LIKE:-} " in
+  *debian*|*ubuntu*)  family=debian ;;  # Mint 21: ID_LIKE=ubuntu without debian
+  *fedora*)           family=fedora ;;
+  *opensuse*)         family=opensuse ;;
+  *arch*)             family=arch ;;
+  *)                  echo "Unsupported OS"; exit 1 ;;
+esac
+
+zypper -n refresh
+
+zypper -n dup
+
+zypper -n install --no-recommends \
+  git \
+  gcc-c++ \
+  cmake \
+  libqt6-qtbase-devel \
+  rpm-build
+
+rm -rf nbfc-lxqt-tray
+
+git clone https://github.com/nbfc-linux/nbfc-lxqt-tray
+
+cd nbfc-lxqt-tray
+
+VERSION=$(./get_version.sh)
+
+cmake -B build -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build build
+
+RPM_TOPDIR=/tmp/nbfc-lxqt-tray.rpm
+rm -rf "$RPM_TOPDIR"
+mkdir -p "$RPM_TOPDIR"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+
+BUILDDIR="$PWD/build"
+
+cat > "$RPM_TOPDIR/SPECS/nbfc-lxqt-tray.spec" <<'EOF'
+Name:           nbfc-lxqt-tray
+Version:        @VERSION@
+Release:        1
+Summary:        LXQt Panel Plugin for NBFC-Linux
+AutoReqProv:    yes
+License:        GPL-3.0-or-later
+URL:            https://github.com/nbfc-linux/nbfc-lxqt-tray
+Packager:       Benjamin Abendroth <braph93@gmx.de>
+Requires:       lxqt-panel
+
+%description
+LXQt Panel Plugin for NBFC-Linux
+
+%prep
+
+%build
+
+%install
+DESTDIR=%{buildroot} cmake --install @BUILDDIR@
+
+
+%files
+%{_libdir}/lxqt-panel/libnbfc.so
+/usr/share/nbfc-lxqt-tray/tray.ico
+/usr/share/lxqt/lxqt-panel/nbfc.desktop
+
+%clean
+EOF
+
+sed -i \
+  -e "s|@VERSION@|$VERSION|g" \
+  -e "s|@BUILDDIR@|$BUILDDIR|g" \
+  "$RPM_TOPDIR/SPECS/nbfc-lxqt-tray.spec"
+
+cat >> "$RPM_TOPDIR/SPECS/nbfc-lxqt-tray.spec" <<EOF
+%changelog
+* $(LC_ALL=C date '+%a %b %d %Y') Benjamin Abendroth <braph93@gmx.de> - $VERSION-1
+- Update to $VERSION
+EOF
+
+OUT_DIR="/root/$(basename "$0" .sh)/packages"
+mkdir -p "$OUT_DIR"
+
+rpmbuild --define "_topdir $RPM_TOPDIR" -bb "$RPM_TOPDIR/SPECS/nbfc-lxqt-tray.spec"
+
+cp "$RPM_TOPDIR"/RPMS/*/*.rpm "$OUT_DIR"/
+
+zypper -n install --allow-unsigned-rpm "$OUT_DIR"/nbfc-lxqt-tray-*.rpm

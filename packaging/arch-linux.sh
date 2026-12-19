@@ -1,0 +1,44 @@
+#!/bin/bash
+
+set -e
+
+osr=/etc/os-release; [ -r "$osr" ] || osr=/usr/lib/os-release
+[ -r "$osr" ] || { echo "Unsupported OS"; exit 1; }
+. "$osr"
+case " ${ID:-} ${ID_LIKE:-} " in
+  *debian*|*ubuntu*)  family=debian ;;  # Mint 21: ID_LIKE=ubuntu without debian
+  *fedora*)           family=fedora ;;
+  *opensuse*)         family=opensuse ;;
+  *arch*)             family=arch ;;
+  *)                  echo "Unsupported OS"; exit 1 ;;
+esac
+
+# makepkg and git run as nobody and need an accessible cwd -> work in /tmp
+
+cd /tmp
+
+pacman -Sy
+
+pacman -S --noconfirm --needed \
+  git \
+  base-devel \
+  cmake \
+  qt6-base \
+  lxqt-panel
+
+rm -rf nbfc-lxqt-tray
+
+runuser -u nobody -- git clone https://github.com/nbfc-linux/nbfc-lxqt-tray
+
+cd nbfc-lxqt-tray/pkgbuilds/nbfc-lxqt-tray-git
+
+runuser -u nobody -- makepkg -d
+
+PKG=$(ls | grep pkg.tar.zst | grep -v debug)
+
+OUT_DIR="/root/$(basename "$0" .sh)/packages"
+mkdir -p "$OUT_DIR"
+
+cp "$PKG" "$OUT_DIR"/
+
+pacman -U --noconfirm "$OUT_DIR/$PKG"

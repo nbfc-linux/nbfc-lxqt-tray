@@ -1,0 +1,28 @@
+# Maintainer: Benjamin Abendroth <braph93@gmx.de>
+
+pkgname=nbfc-lxqt-tray
+pkgver=%TAG%
+pkgrel=1
+pkgdesc="LXQt Panel Plugin for NBFC-Linux"
+arch=('i686' 'x86_64')
+url="https://github.com/nbfc-linux/nbfc-lxqt-tray"
+license=('GPL-3.0-or-later')
+makedepends=('cmake' 'qt6-base')
+depends=('lxqt-panel' 'qt6-base')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/nbfc-linux/nbfc-lxqt-tray/archive/refs/tags/${pkgver}.tar.gz")
+sha256sums=('%SHA256%')
+
+build() {
+	cd "${srcdir}/${pkgname}-${pkgver}"
+
+  cmake -B build -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+package() {
+	cd "${srcdir}/${pkgname}-${pkgver}"
+
+  DESTDIR="$pkgdir" cmake --install build
+}
+
+# vim:set ts=2 sw=2 et:

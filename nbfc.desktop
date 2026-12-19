@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=LXQtPanel/Plugin
+Name=NBFC
+Comment=NBFC panel plugin
+Icon=utilities-system-monitor
