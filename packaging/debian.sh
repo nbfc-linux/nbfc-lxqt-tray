@@ -39,11 +39,9 @@ cmake -B build -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build build
 DESTDIR="$DEST_DIR" cmake --install build
 
-if [ -n "${NBFC_RELEASE:-}" ]; then
-  find $DEST_DIR -type f | while IFS= read -r f; do
-    if [ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" = "7f454c46" ]; then strip --strip-unneeded "$f"; fi
-  done
-fi
+find $DEST_DIR -type f | while IFS= read -r f; do
+  if [ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" = "7f454c46" ]; then strip --strip-unneeded "$f"; fi
+done
 
 ARCH=$(dpkg --print-architecture)
 
