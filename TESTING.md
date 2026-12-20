@@ -2,8 +2,9 @@
 
 ## Distributions
 
-Test on every distribution nbfc-linux publishes releases for:
+Test on every distribution nbfc-linux ships packages for:
 
+- Arch Linux
 - Debian Bookworm
 - Debian Trixie
 - Ubuntu Jammy
@@ -15,7 +16,6 @@ Test on every distribution nbfc-linux publishes releases for:
 - Fedora 44
 - Fedora 45
 - openSUSE Tumbleweed
-- Arch Linux
 
 On each distribution:
 
@@ -28,4 +28,7 @@ On each distribution:
 
 ## Fake daemon
 
-A fake nbfc server for testing is available at http://github.com/nbfc-linux/nbfc-lib (`fake_nbfc_server.py`).
+The fake daemon `fake_nbfc_server.py` lives in the
+[nbfc-lib](https://github.com/nbfc-linux/nbfc-lib) repository:
+
+    python3 fake_nbfc_server.py --fan=cpu --fan=gpu
