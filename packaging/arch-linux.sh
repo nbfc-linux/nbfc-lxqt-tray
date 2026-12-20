@@ -26,11 +26,22 @@ pacman -S --noconfirm --needed \
   qt6-base \
   lxqt-panel
 
-rm -rf nbfc-lxqt-tray
+# With an argument, build that source tree instead of cloning from GitHub.
+if [ $# -ge 1 ]; then
+  [ -d "$1" ] || { echo "Not a directory: $1"; exit 1; }
+  SRC="$1"
+  # makepkg runs as nobody and fetches the PKGBUILD's git+ source itself, so
+  # hand it the local tree via git+file:// and let nobody own it. Note that
+  # git only sees the tree's committed HEAD, not uncommitted changes.
+  chown -R nobody "$SRC"
+  sed -i "s|git+\${url}\.git|git+file://$SRC|" "$SRC/pkgbuilds/nbfc-lxqt-tray-git/PKGBUILD"
+else
+  rm -rf nbfc-lxqt-tray
+  runuser -u nobody -- git clone https://github.com/nbfc-linux/nbfc-lxqt-tray
+  SRC=nbfc-lxqt-tray
+fi
 
-runuser -u nobody -- git clone https://github.com/nbfc-linux/nbfc-lxqt-tray
-
-cd nbfc-lxqt-tray/pkgbuilds/nbfc-lxqt-tray-git
+cd "$SRC/pkgbuilds/nbfc-lxqt-tray-git"
 
 runuser -u nobody -- makepkg -d
 

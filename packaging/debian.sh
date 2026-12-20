@@ -21,13 +21,20 @@ apt install -y --no-install-recommends \
   git \
   cmake \
   g++ \
+  lxqt-panel \
   qt6-base-dev
 
-rm -rf nbfc-lxqt-tray
+# With an argument, build that source tree instead of cloning from GitHub.
+if [ $# -ge 1 ]; then
+  [ -d "$1" ] || { echo "Not a directory: $1"; exit 1; }
+  SRC="$1"
+else
+  rm -rf nbfc-lxqt-tray
+  git clone https://github.com/nbfc-linux/nbfc-lxqt-tray
+  SRC=nbfc-lxqt-tray
+fi
 
-git clone https://github.com/nbfc-linux/nbfc-lxqt-tray
-
-cd nbfc-lxqt-tray
+cd "$SRC"
 
 VERSION=$(./get_version.sh)
 
