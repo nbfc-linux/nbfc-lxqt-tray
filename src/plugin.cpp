@@ -2,7 +2,6 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
-#include <QProcess>
 #include <QResizeEvent>
 #include <QSlider>
 #include <QVBoxLayout>
@@ -13,9 +12,8 @@
 
 #include "config.h"
 #include "log.h"
-#include "service_control.h"
+#include "nbfc.h"
 
-#define NBFC_LXQT_TRAY_MAX_FANS 256
 #define NBFC_LXQT_TRAY_ICON_FILE DATA_DIR "/tray.ico"
 
 class TrayIconLabel : public QLabel
@@ -56,12 +54,10 @@ private:
   void fanSliderChanged(int fan, int speed);
   void fanToggleChanged(int fan, bool active);
   QWidget* createPopup();
-  void querySocketPath();
 
   TrayIconLabel* mIconLabel;
   QWidget* mPopup;
   QVector<FanControls> mFans;
-  QString mSocketPath;
   bool mToggleSuppressed;
 };
 
@@ -144,8 +140,11 @@ void NbfcTray::activated(ActivationReason reason)
 
 void NbfcTray::fanSliderChanged(int fan, int speed)
 {
-  const QByteArray path = mSocketPath.toLocal8Bit();
-  SetFanSpeed(path.constData(), fan, speed);
+  // The library resolves the daemon socket itself and is not thread-safe;
+  // the panel calls us from the GUI thread only.
+  struct NBFC_Error error;
+  if (NBFC_SetFanSpeed(fan, (float) speed, &error) != 0)
+    WARN("Could not set fan speed: %s", error.message);
 
   // Deactivating "Auto" emits toggled, which would re-send the same speed
   // via fanToggleChanged. Suppress: the slider change is the only request.
@@ -159,67 +158,34 @@ void NbfcTray::fanToggleChanged(int fan, bool active)
   if (mToggleSuppressed)
     return;
 
-  const QByteArray path = mSocketPath.toLocal8Bit();
-  SetFanSpeed(path.constData(), fan, active ? -1.0f : mFans[fan].slider->value());
-}
-
-void NbfcTray::querySocketPath()
-{
-  if (! mSocketPath.isEmpty())
-    return;
-
-  QProcess process;
-  process.start("nbfc", QStringList() << "show-variable" << "socket_file");
-  if (! process.waitForFinished())
-    return;
-
-  mSocketPath = QString::fromLocal8Bit(process.readAllStandardOutput()).trimmed();
+  // -1 selects auto mode (see nbfc.h); the "Auto" checkbox sends -1.
+  struct NBFC_Error error;
+  if (NBFC_SetFanSpeed(fan, active ? -1.0f : (float) mFans[fan].slider->value(), &error) != 0)
+    WARN("Could not set fan speed: %s", error.message);
 }
 
 QWidget* NbfcTray::createPopup()
 {
-  querySocketPath();
-  if (mSocketPath.isEmpty())
-    return nullptr;
+  struct NBFC_ServiceInfo info;
+  struct NBFC_Error error;
 
-  const QByteArray path = mSocketPath.toLocal8Bit();
-  char* buf = nullptr;
-  const nx_json* response = nullptr;
-
-  if (ServiceStatus(path.constData(), &response, &buf) != 0)
+  if (NBFC_GetServiceStatus(&info, &error) != 0)
+  {
+    WARN("Could not get service status: %s", error.message);
     return nullptr;
+  }
 
   QWidget* popup = nullptr;
-  const nx_json* fans = nx_json_get(response, "Fans");
-  if (fans)
+  if (info.fan_count > 0)
   {
     QHBoxLayout* layout = new QHBoxLayout;
     layout->setContentsMargins(10, 10, 10, 10);
     layout->setSpacing(12);
 
-    int fan_index = 0;
-    for (const nx_json* fan = fans->val.children.first; fan; fan = fan->next)
+    for (int fan_index = 0; fan_index < info.fan_count; ++fan_index)
     {
-      if (fan_index >= NBFC_LXQT_TRAY_MAX_FANS)
-      {
-        WARN("Daemon reports more than %d fans; ignoring the rest", NBFC_LXQT_TRAY_MAX_FANS);
-        break;
-      }
-
-      float speed = 100.0f;
-      bool auto_mode = false;
-
-      const nx_json* requested_speed_json = nx_json_get(fan, "RequestedSpeed");
-      if (requested_speed_json &&
-          (requested_speed_json->type == NX_JSON_DOUBLE ||
-           requested_speed_json->type == NX_JSON_INTEGER))
-        speed = requested_speed_json->type == NX_JSON_INTEGER
-          ? requested_speed_json->val.i
-          : requested_speed_json->val.dbl;
-
-      const nx_json* auto_mode_json = nx_json_get(fan, "AutoMode");
-      if (auto_mode_json && auto_mode_json->type == NX_JSON_BOOL)
-        auto_mode = auto_mode_json->val.u;
+      const float speed = (float) info.fans[fan_index].requested_speed;
+      const bool auto_mode = info.fans[fan_index].auto_mode;
 
       QWidget* box = new QWidget;
       QVBoxLayout* vlayout = new QVBoxLayout(box);
@@ -242,15 +208,13 @@ QWidget* NbfcTray::createPopup()
       layout->addWidget(box);
 
       mFans.append(FanControls{slider, toggle});
-      ++fan_index;
     }
 
     popup = new QWidget(nullptr, Qt::Popup);
     popup->setLayout(layout);
   }
 
-  free(buf);
-  nx_json_free(response);
+  NBFC_FreeServiceStatus(&info);
   return popup;
 }
 

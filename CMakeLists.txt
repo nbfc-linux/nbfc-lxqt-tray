@@ -14,7 +14,9 @@ configure_file(src/config.h.in config.h @ONLY)
 
 add_library(nbfc MODULE
     src/plugin.cpp
-    src/service_control.cpp
+    # Vendored nbfc client library (update_nbfc_lib.sh); the .c sources are
+    # compiled with the C compiler — project() above enables the C language.
+    src/nbfc.c
     src/nxjson.c
 )
 
