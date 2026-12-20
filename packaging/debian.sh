@@ -1,6 +1,9 @@
 #!/bin/bash
 
 set -e
+export DEBIAN_FRONTEND=noninteractive
+
+cd "$(dirname "$0")"
 
 osr=/etc/os-release; [ -r "$osr" ] || osr=/usr/lib/os-release
 [ -r "$osr" ] || { echo "Unsupported OS"; exit 1; }
@@ -48,12 +51,13 @@ cmake -B build -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build build
 DESTDIR="$DEST_DIR" cmake --install build
 
-find $DEST_DIR -type f | while IFS= read -r f; do
-  if [ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" = "7f454c46" ]; then strip --strip-unneeded "$f"; fi
-done
+# fix: lintian E: unstripped-binary-or-object -- strip ELF binaries; strip refuses non-ELF files on its own.
+find "$DEST_DIR" -type f -exec strip --strip-unneeded {} + 2>/dev/null || true
 
 ARCH=$(dpkg --print-architecture)
 
+# fix: lintian E: extended-description-is-empty + W: unknown-section lxqt --
+# add an extended description paragraph and use the known section x11.
 cat > "$DEST_DIR/DEBIAN/control" <<'EOF'
 Package: nbfc-lxqt-tray
 Version: @VERSION@
@@ -61,10 +65,13 @@ Architecture: @ARCH@
 Maintainer: Benjamin Abendroth <braph93@gmx.de>
 Installed-Size: @INSTALLED_SIZE@
 Depends: libc6, libqt6widgets6, lxqt-panel
-Section: lxqt
+Section: x11
 Priority: optional
 Homepage: https://github.com/nbfc-linux/nbfc-lxqt-tray
 Description: LXQt Panel Plugin for NBFC-Linux
+ This package provides an LXQt panel plugin that displays the current
+ notebook fan speeds and lets the user control them, using the nbfc-linux
+ daemon as the backend that actually controls the fans.
 EOF
 
 INSTALLED_SIZE=$(find "$DEST_DIR" -type f -not -path "$DEST_DIR/DEBIAN/*" -printf '%s\n' | awk '{s+=$1} END {printf "%d\n", s/1024}')
@@ -76,15 +83,27 @@ sed -i \
   "$DEST_DIR/DEBIAN/control"
 
 mkdir -p "$DEST_DIR/usr/share/doc/nbfc-lxqt-tray"
+# fix: lintian W: copyright-without-copyright-notice -- add the year.
 cat > "$DEST_DIR/usr/share/doc/nbfc-lxqt-tray/copyright" <<'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: nbfc-lxqt-tray
 Source: https://github.com/nbfc-linux/nbfc-lxqt-tray
 
 Files: *
-Copyright: Benjamin Abendroth
+Copyright: 2026 Benjamin Abendroth
 License: GPL-3+
 EOF
+
+BUILD_DATE=$(date +%F)
+# fix: lintian E: no-changelog -- ship a gzip-compressed debian changelog.
+cat > "$DEST_DIR/usr/share/doc/nbfc-lxqt-tray/changelog" <<EOF
+nbfc-lxqt-tray ($VERSION) stable; urgency=medium
+
+  * Package built on $BUILD_DATE.
+
+ -- Benjamin Abendroth <braph93@gmx.de>  $(date -R)
+EOF
+gzip -9 -n -f "$DEST_DIR/usr/share/doc/nbfc-lxqt-tray/changelog"
 
 # md5sums sorted bytewise (LC_ALL=C) like fpm/Ruby.
 (cd "$DEST_DIR" && find . -type f -not -path './DEBIAN/*' -printf '%P\n' | LC_ALL=C sort | while IFS= read -r f; do md5sum "$f"; done) > "$DEST_DIR/DEBIAN/md5sums"
@@ -97,3 +116,5 @@ PKG="$OUT_DIR/nbfc-lxqt-tray_${VERSION}_${ARCH}.deb"
 dpkg-deb --build --root-owner-group "$DEST_DIR" "$PKG"
 
 apt install -y "$PKG"
+
+test -f /usr/share/lxqt/lxqt-panel/nbfc.desktop

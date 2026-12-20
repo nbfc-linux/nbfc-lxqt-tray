@@ -2,6 +2,8 @@
 
 set -e
 
+cd "$(dirname "$0")"
+
 osr=/etc/os-release; [ -r "$osr" ] || osr=/usr/lib/os-release
 [ -r "$osr" ] || { echo "Unsupported OS"; exit 1; }
 . "$osr"
@@ -67,12 +69,34 @@ LXQt Panel Plugin for NBFC-Linux
 
 %install
 DESTDIR=%{buildroot} cmake --install @BUILDDIR@
+# fix: rpmlint W: unstripped-binary-or-object -- strip ELF binaries post-install.
+find %{buildroot} -type f -exec strip --strip-unneeded {} + 2>/dev/null || true
+# fix: rpmlint W: no-documentation -- give the rpm a standard docdir payload
+# mirroring the deb (copyright + changelog.gz).
+install -d -m 755 %{buildroot}%{_docdir}/%{name}
+cat > %{buildroot}%{_docdir}/%{name}/copyright <<'CEOF'
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: nbfc-lxqt-tray
+Source: https://github.com/nbfc-linux/nbfc-lxqt-tray
 
+Files: *
+Copyright: 2026 Benjamin Abendroth
+License: GPL-3+
+CEOF
+cat > %{buildroot}%{_docdir}/%{name}/changelog <<CEOF
+nbfc-lxqt-tray (@VERSION@) stable; urgency=medium
+
+  * Package built on @BUILD_DATE@.
+
+ -- Benjamin Abendroth <braph93@gmx.de>  @RFC2822_DATE@
+CEOF
+gzip -9 -n %{buildroot}%{_docdir}/%{name}/changelog
 
 %files
 %{_libdir}/lxqt-panel/libnbfc.so
 /usr/share/nbfc-lxqt-tray/tray.ico
 /usr/share/lxqt/lxqt-panel/nbfc.desktop
+%{_docdir}/%{name}/*
 
 %clean
 EOF
@@ -80,6 +104,8 @@ EOF
 sed -i \
   -e "s|@VERSION@|$VERSION|g" \
   -e "s|@BUILDDIR@|$BUILDDIR|g" \
+  -e "s|@BUILD_DATE@|$(date +%F)|g" \
+  -e "s|@RFC2822_DATE@|$(date -R)|g" \
   "$RPM_TOPDIR/SPECS/nbfc-lxqt-tray.spec"
 
 cat >> "$RPM_TOPDIR/SPECS/nbfc-lxqt-tray.spec" <<EOF
@@ -95,4 +121,6 @@ rpmbuild --define "_topdir $RPM_TOPDIR" -bb "$RPM_TOPDIR/SPECS/nbfc-lxqt-tray.sp
 
 cp "$RPM_TOPDIR"/RPMS/*/*.rpm "$OUT_DIR"/
 
-dnf install -y "$OUT_DIR"/nbfc-lxqt-tray-*.rpm
+dnf install -y --setopt=tsflags= "$OUT_DIR"/nbfc-lxqt-tray-*.rpm
+
+test -f /usr/share/lxqt/lxqt-panel/nbfc.desktop

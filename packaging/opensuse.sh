@@ -2,6 +2,8 @@
 
 set -e
 
+cd "$(dirname "$0")"
+
 osr=/etc/os-release; [ -r "$osr" ] || osr=/usr/lib/os-release
 [ -r "$osr" ] || { echo "Unsupported OS"; exit 1; }
 . "$osr"
@@ -17,7 +19,7 @@ zypper -n refresh
 
 zypper -n dup
 
-zypper -n install --no-recommends \
+zypper -n --gpg-auto-import-keys install --no-recommends \
   git \
   gcc-c++ \
   cmake \
@@ -68,7 +70,8 @@ LXQt Panel Plugin for NBFC-Linux
 
 %install
 DESTDIR=%{buildroot} cmake --install @BUILDDIR@
-
+# fix: rpmlint W: unstripped-binary-or-object -- strip ELF binaries post-install.
+find %{buildroot} -type f -exec strip --strip-unneeded {} + 2>/dev/null || true
 
 %files
 %{_libdir}/lxqt-panel/libnbfc.so
@@ -97,3 +100,5 @@ rpmbuild --define "_topdir $RPM_TOPDIR" -bb "$RPM_TOPDIR/SPECS/nbfc-lxqt-tray.sp
 cp "$RPM_TOPDIR"/RPMS/*/*.rpm "$OUT_DIR"/
 
 zypper -n install --allow-unsigned-rpm "$OUT_DIR"/nbfc-lxqt-tray-*.rpm
+
+test -f /usr/share/lxqt/lxqt-panel/nbfc.desktop

@@ -2,6 +2,8 @@
 
 set -e
 
+cd "$(dirname "$0")"
+
 osr=/etc/os-release; [ -r "$osr" ] || osr=/usr/lib/os-release
 [ -r "$osr" ] || { echo "Unsupported OS"; exit 1; }
 . "$osr"
@@ -53,3 +55,5 @@ mkdir -p "$OUT_DIR"
 cp "$PKG" "$OUT_DIR"/
 
 pacman -U --noconfirm "$OUT_DIR/$PKG"
+
+test -f /usr/share/lxqt/lxqt-panel/nbfc.desktop
