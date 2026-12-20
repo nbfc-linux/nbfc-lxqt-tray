@@ -22,7 +22,9 @@ apt install -y --no-install-recommends \
   cmake \
   g++ \
   lxqt-panel \
-  qt6-base-dev
+  qt6-base-dev \
+  libqt6opengl6-dev \
+  libgl-dev
 
 # With an argument, build that source tree instead of cloning from GitHub.
 if [ $# -ge 1 ]; then
