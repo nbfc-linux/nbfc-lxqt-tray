@@ -18,6 +18,19 @@ esac
 
 apt update
 
+# A panel plugin must link the same Qt as the panel process that loads it
+# (a Qt6 plugin cannot be dlopen'ed by a Qt5 panel). Pick the Qt dev
+# packages -- and the runtime Depends below -- to match the panel: Qt6 where
+# the distribution's lxqt-panel is Qt6, Qt5 where it is Qt5 (bookworm/jammy).
+apt install -y --no-install-recommends lxqt-panel
+if apt-cache depends lxqt-panel 2>/dev/null | grep -q libqt6core; then
+  QT_DEV_PKGS='qt6-base-dev libqt6opengl6-dev'
+  QT_RUN_PKG=libqt6widgets6
+else
+  QT_DEV_PKGS='qtbase5-dev libqt5opengl5-dev'
+  QT_RUN_PKG=libqt5widgets5
+fi
+
 apt install -y --no-install-recommends \
   ca-certificates \
   dpkg-dev \
@@ -25,8 +38,7 @@ apt install -y --no-install-recommends \
   cmake \
   g++ \
   lxqt-panel \
-  qt6-base-dev \
-  libqt6opengl6-dev \
+  $QT_DEV_PKGS \
   libgl-dev
 
 # With an argument, build that source tree instead of cloning from GitHub.
@@ -64,7 +76,7 @@ Version: @VERSION@
 Architecture: @ARCH@
 Maintainer: Benjamin Abendroth <braph93@gmx.de>
 Installed-Size: @INSTALLED_SIZE@
-Depends: libc6, libqt6widgets6, lxqt-panel
+Depends: libc6, @QTRUN_PKG@, lxqt-panel
 Section: x11
 Priority: optional
 Homepage: https://github.com/nbfc-linux/nbfc-lxqt-tray
@@ -79,6 +91,7 @@ INSTALLED_SIZE=$(find "$DEST_DIR" -type f -not -path "$DEST_DIR/DEBIAN/*" -print
 sed -i \
   -e "s|@VERSION@|$VERSION|g" \
   -e "s|@ARCH@|$ARCH|g" \
+  -e "s|@QTRUN_PKG@|$QT_RUN_PKG|g" \
   -e "s|@INSTALLED_SIZE@|$INSTALLED_SIZE|g" \
   "$DEST_DIR/DEBIAN/control"
 

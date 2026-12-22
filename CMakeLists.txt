@@ -5,7 +5,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+# Build against the Qt version the distribution's LXQt panel uses: a panel
+# plugin must match its host process's Qt ABI (Qt5 panel + Qt6 plugin fails
+# to load). Qt6 wins where both are available.
+find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets)
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets)
 
 include(GNUInstallDirs)
 
@@ -21,7 +25,7 @@ add_library(nbfc MODULE
 )
 
 target_include_directories(nbfc PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(nbfc PRIVATE Qt6::Widgets)
+target_link_libraries(nbfc PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
 
 install(TARGETS nbfc LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/lxqt-panel)
 install(FILES nbfc.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/lxqt/lxqt-panel)
