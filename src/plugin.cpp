@@ -42,7 +42,18 @@ public:
   QString themeId() const override { return QStringLiteral("NBFC"); }
   ILXQtPanelPlugin::Flags flags() const override { return PreferRightAlignment; }
   void activated(ActivationReason reason) override;
-  void realign() override { mIconLabel->updateGeometry(); }
+  void realign() override
+  {
+    // updateGeometry() re-triggers the panel layout, which calls realign()
+    // again; without this guard the panel busy-loops at 100% CPU. Only react
+    // when the icon size actually changed.
+    const int s = panel() ? panel()->iconSize() : 22;
+    if (s != mLastIconSize)
+    {
+      mLastIconSize = s;
+      mIconLabel->updateGeometry();
+    }
+  }
 
 private:
   struct FanControls
@@ -59,6 +70,7 @@ private:
   QWidget* mPopup;
   QVector<FanControls> mFans;
   bool mToggleSuppressed;
+  int mLastIconSize;
 };
 
 class NbfcTrayLibrary : public QObject, public ILXQtPanelPluginLibrary
@@ -97,7 +109,8 @@ void TrayIconLabel::resizeEvent(QResizeEvent* event)
 NbfcTray::NbfcTray(const ILXQtPanelPluginStartupInfo& startupInfo) :
   ILXQtPanelPlugin(startupInfo),
   mPopup(nullptr),
-  mToggleSuppressed(false)
+  mToggleSuppressed(false),
+  mLastIconSize(-1)
 {
   mIconLabel = new TrayIconLabel(panel());
 }
