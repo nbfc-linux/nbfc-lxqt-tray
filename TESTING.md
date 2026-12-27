@@ -28,9 +28,16 @@ On each distribution:
 - Installed layout: `libnbfc.so` in the panel plugin dir (`libdir/lxqt-panel`), `nbfc.desktop` in `datadir/lxqt/lxqt-panel`, `tray.ico` in datadir.
 - With no daemon running, the panel stays alive and the plugin degrades gracefully.
 
-## Fake daemon
+## Fake NBFC
 
-The fake daemon `fake_nbfc_server.py` lives in the
-[nbfc-lib](https://github.com/nbfc-linux/nbfc-lib) repository:
+If no "real" nbfc is installed (or the machine has no supported hardware),
+use the fake client/server stack from the
+[nbfc-lib](https://github.com/nbfc-linux/nbfc-lib) repository (`fake/`).
+Its Makefile installs it into PATH under the real names:
 
-    python3 fake_nbfc_server.py --fan=cpu --fan=gpu
+    git clone https://github.com/nbfc-linux/nbfc-lib.git
+    make -C nbfc-lib install-fake   # installs `nbfc` + `nbfc_service`; honors PREFIX/DESTDIR
+
+Afterwards `nbfc start`, `nbfc status` and `nbfc set ...` work without
+hardware or root, and this frontend finds them exactly like the real
+package. Usage and deliberate deviations: docstring of `fake/nbfc.py`.
