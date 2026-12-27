@@ -155,8 +155,10 @@ void NbfcTray::fanSliderChanged(int fan, int speed)
 {
   // The library resolves the daemon socket itself and is not thread-safe;
   // the panel calls us from the GUI thread only.
+  // check=false: every slider step sends a request; skipping the daemon's
+  // reply validation keeps the drag path fast (fire and forget).
   struct NBFC_Error error;
-  if (NBFC_SetFanSpeed(fan, (float) speed, &error) != 0)
+  if (NBFC_SetFanSpeed(fan, (float) speed, false, &error) != 0)
     WARN("Could not set fan speed: %s", error.message);
 
   // Deactivating "Auto" emits toggled, which would re-send the same speed
@@ -172,8 +174,9 @@ void NbfcTray::fanToggleChanged(int fan, bool active)
     return;
 
   // -1 selects auto mode (see nbfc.h); the "Auto" checkbox sends -1.
+  // check=false: fire and forget, like the slider path.
   struct NBFC_Error error;
-  if (NBFC_SetFanSpeed(fan, active ? -1.0f : (float) mFans[fan].slider->value(), &error) != 0)
+  if (NBFC_SetFanSpeed(fan, active ? -1.0f : (float) mFans[fan].slider->value(), false, &error) != 0)
     WARN("Could not set fan speed: %s", error.message);
 }
 
