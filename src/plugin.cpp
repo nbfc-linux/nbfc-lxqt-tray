@@ -1,12 +1,16 @@
 #include <QCheckBox>
+#include <QContextMenuEvent>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QResizeEvent>
 #include <QSlider>
+#include <QtGlobal>
 #include <QVBoxLayout>
 #include <QVector>
 #include <QWidget>
+
+#include <cmath>
 
 #include <lxqt/ilxqtpanelplugin.h>
 
@@ -18,13 +22,18 @@
 
 class TrayIconLabel : public QLabel
 {
+  Q_OBJECT
 public:
   explicit TrayIconLabel(ILXQtPanel* panel);
 
   QSize sizeHint() const override;
 
+signals:
+  void rightClicked();
+
 protected:
   void resizeEvent(QResizeEvent* event) override;
+  void contextMenuEvent(QContextMenuEvent* event) override;
 
 private:
   ILXQtPanel* mPanel;
@@ -64,7 +73,9 @@ private:
 
   void fanSliderChanged(int fan, int speed);
   void fanToggleChanged(int fan, bool active);
+  void togglePopup();
   QWidget* createPopup();
+  QWidget* createMessagePopup(const QString& message);
 
   TrayIconLabel* mIconLabel;
   QWidget* mPopup;
@@ -106,6 +117,14 @@ void TrayIconLabel::resizeEvent(QResizeEvent* event)
   QLabel::resizeEvent(event);
 }
 
+void TrayIconLabel::contextMenuEvent(QContextMenuEvent* event)
+{
+  // Right click opens the same popup as left click. Accepting the event
+  // stops it reaching the panel, which would show its own context menu.
+  event->accept();
+  emit rightClicked();
+}
+
 NbfcTray::NbfcTray(const ILXQtPanelPluginStartupInfo& startupInfo) :
   ILXQtPanelPlugin(startupInfo),
   mPopup(nullptr),
@@ -113,6 +132,7 @@ NbfcTray::NbfcTray(const ILXQtPanelPluginStartupInfo& startupInfo) :
   mLastIconSize(-1)
 {
   mIconLabel = new TrayIconLabel(panel());
+  connect(mIconLabel, &TrayIconLabel::rightClicked, this, &NbfcTray::togglePopup);
 }
 
 NbfcTray::~NbfcTray()
@@ -125,6 +145,11 @@ void NbfcTray::activated(ActivationReason reason)
   if (reason != Trigger)
     return;
 
+  togglePopup();
+}
+
+void NbfcTray::togglePopup()
+{
   // Close the popup if it's open. The popup grab may also have closed it
   // without notifying us, so check visibility, not just the pointer.
   if (mPopup && mPopup->isVisible())
@@ -132,6 +157,14 @@ void NbfcTray::activated(ActivationReason reason)
     mPopup->deleteLater();
     mPopup = nullptr;
     return;
+  }
+
+  // A popup closed by the grab is hidden but still alive; drop it before
+  // building the next one.
+  if (mPopup)
+  {
+    mPopup->deleteLater();
+    mPopup = nullptr;
   }
 
   // Create new popup
@@ -188,14 +221,24 @@ QWidget* NbfcTray::createPopup()
   if (NBFC_GetServiceStatus(&info, &error) != 0)
   {
     WARN("Could not get service status: %s", error.message);
-    return nullptr;
+    return createMessagePopup(QStringLiteral("NBFC-Linux not running"));
   }
+
+  // Controls of a closed popup are gone; the new popup's fan indices must
+  // address live widgets, so start the list over.
+  mFans.clear();
 
   QWidget* popup = nullptr;
   if (info.fan_count > 0)
   {
+    QVBoxLayout* outer = new QVBoxLayout;
+    outer->setContentsMargins(10, 10, 10, 10);
+    outer->setSpacing(8);
+
+    if (info.read_only)
+      outer->addWidget(new QLabel(QStringLiteral("Service is read-only")));
+
     QHBoxLayout* layout = new QHBoxLayout;
-    layout->setContentsMargins(10, 10, 10, 10);
     layout->setSpacing(12);
 
     for (int fan_index = 0; fan_index < info.fan_count; ++fan_index)
@@ -206,9 +249,28 @@ QWidget* NbfcTray::createPopup()
       QWidget* box = new QWidget;
       QVBoxLayout* vlayout = new QVBoxLayout(box);
 
+      const char* fan_name = info.fans[fan_index].name;
+      QLabel* name_label = new QLabel(
+          QStringLiteral("#%1 %2")
+              .arg(fan_index)
+              .arg(fan_name ? QString::fromUtf8(fan_name) : QString())
+              .left(20),
+          box);
+
+      QLabel* value_label = new QLabel(
+          QStringLiteral("%1% / %2 °C")
+              .arg(qBound(0, (int) std::lround(info.fans[fan_index].current_speed), 100))
+              .arg(info.fans[fan_index].temperature, 0, 'f', 2),
+          box);
+
       QSlider* slider = new QSlider(Qt::Vertical, box);
       slider->setRange(0, 100);
-      slider->setValue(speed);
+      slider->setSingleStep(1);
+      // QSlider works on integers; the daemon may report fractional speeds.
+      // Round and clamp so the initial position and every value passed on are
+      // whole numbers in 0..100 (the Auto checkbox path reads slider->value()
+      // and sends it verbatim).
+      slider->setValue(qBound(0, (int) std::lround(speed), 100));
       slider->setMinimumSize(80, 200);
 
       QCheckBox* toggle = new QCheckBox(QStringLiteral("Auto"), box);
@@ -219,6 +281,8 @@ QWidget* NbfcTray::createPopup()
       connect(toggle, &QCheckBox::toggled, this,
           [this, fan_index](bool active) { fanToggleChanged(fan_index, active); });
 
+      vlayout->addWidget(name_label);
+      vlayout->addWidget(value_label);
       vlayout->addWidget(slider);
       vlayout->addWidget(toggle);
       layout->addWidget(box);
@@ -226,11 +290,24 @@ QWidget* NbfcTray::createPopup()
       mFans.append(FanControls{slider, toggle});
     }
 
+    outer->addLayout(layout);
+
     popup = new QWidget(nullptr, Qt::Popup);
-    popup->setLayout(layout);
+    popup->setLayout(outer);
   }
 
   NBFC_FreeServiceStatus(&info);
+  return popup;
+}
+
+QWidget* NbfcTray::createMessagePopup(const QString& message)
+{
+  QVBoxLayout* layout = new QVBoxLayout;
+  layout->setContentsMargins(10, 10, 10, 10);
+  layout->addWidget(new QLabel(message));
+
+  QWidget* popup = new QWidget(nullptr, Qt::Popup);
+  popup->setLayout(layout);
   return popup;
 }
 
